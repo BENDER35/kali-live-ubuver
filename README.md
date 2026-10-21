@@ -2,7 +2,7 @@
 
 _Kali Linux live ISO builder, via `live-build`._
 
-These are the same [build-scripts](https://gitlab.com/kalilinux/build-scripts) that the [Kali team](https://www.kali.org/) uses to generate the official Kali Linux base images, found on [kali.org/get-kali/](https://www.kali.org/get-kali/).
+These are the same [build-scripts](https://gitlab.com/kalilinux/build-scripts) that the [Kali team](https://www.kali.org/) uses to generate the official Kali Linux base images, found on [kali.org/get-kali/](https://www.kali.org/get-kali/), **adapted to also run on Ubuntu and Debian-based hosts**.
 
 These images can be used to live boot into Kali, from a CD/DVD/Blu-ray/USB/sdCard, as well as offering a basic installation. For more customization during setup, see [kali-installer](https://gitlab.com/kalilinux/build-scripts/kali-installer):
 - [kali-installer](https://gitlab.com/kalilinux/build-scripts/kali-installer) uses [Simple-CDD](https://wiki.debian.org/Simple-CDD) _(which is a wrapper for [debian-cd](https://wiki.debian.org/debian-cd))_
@@ -12,13 +12,42 @@ For more information, please see: [kali.org/docs/development/live-build-a-custom
 
 _Build [your Kali](https://www.kali.org/docs/introduction/kali-linux-image-overview/), today!_
 
+> **Languages / Idiomas**
+> - English (this file) - [Español](./README.es.md)
+> - How it works / Cómo funciona: [English](./docs/HOW-IT-WORKS.md) - [Español](./docs/HOW-IT-WORKS.es.md)
+
+## Supported Host Systems
+
+The build script can be run on:
+
+| Host OS | Status | Notes |
+|---------|--------|-------|
+| **Kali Linux** | ✅ Fully supported | The reference implementation, used by the Kali team |
+| **Debian** (bookworm, trixie) | ✅ Supported | Uses Kali's `live-build` fork _(or the distribution's, with `--distro-live-build`)_ |
+| **Ubuntu** (22.04 LTS and newer) | ✅ Supported | Uses Kali's `live-build` fork _(or the distribution's, with `--distro-live-build`)_ |
+| **Debian/Ubuntu derivatives** (Parrot, Devuan, ...) | ⚠️ Best effort | Detected through `ID_LIKE` |
+| Other Linux distributions | ❌ Not supported | `live-build` and `debootstrap` are Debian-centric |
+
+_Kali images are built, on every one of those hosts. The host distribution only provides the tooling._
+
+Two `live-build` generations exist in the wild, and they use different option names. This repository detects, at runtime, what the installed `live-build` supports, and adapts itself accordingly:
+
+| `live-build` | Version | Used by |
+|---------------|---------|---------|
+| Kali's fork | `1:20250814+kali2` and newer | Kali Linux, and any host using Kali's repository |
+| Upstream, legacy generation | `20230502` and newer | Debian bookworm, Debian trixie |
+| Upstream, 2025+ generation | `20250505` and newer | Debian sid, Ubuntu 25.10 and newer |
+
+> **TIP**
+> For results that are byte-for-byte identical to a Kali-built image, install Kali's own `live-build` fork on your Ubuntu/Debian host. `./install-deps.sh` does that for you.
+
 ## Prerequisites
 
 _We recommend building on a Linux-based host, which matches the desired architecture._
 
 There are various ways to get ready to use kali-live build-script. You can either:
 
-- `build.sh` - [Build straight from your machine](#build-from-the-host-kali)
+- `build.sh` - [Build straight from your machine](#build-from-the-host)
 - `build-in-container.sh` - [Build from within a container](#build-from-within-a-container) _(such as Docker or Podman)_ <!-- Should be able to use other alts, but they are untested -->
 
 For `build.sh` to work, it **will require super user access** (e.g. sudo or a rootful container). However, KVM isn't required.
@@ -30,8 +59,51 @@ First install git, and make sure that the repository is cloned locally:
 ```console
 $ sudo apt-get install --no-install-recommends \
     git ca-certificates
-$ git clone https://gitlab.com/kalilinux/build-scripts/kali-live.git
-$ cd ./kali-live/
+$ git clone https://gitlab.com/essential_repos/kali-live-ubuver.git
+$ cd ./kali-live-ubuver/
+```
+
+### Automatic Setup (recommended)
+
+On **Kali Linux, Debian and Ubuntu**, one command installs everything this repository needs:
+
+```console
+$ sudo ./install-deps.sh
+```
+
+It will:
+
+- install the build dependencies (`live-build`, `debootstrap`, `apt-utils`, `squashfs-tools`, `dosfstools`, `mtools`, `syslinux`, `grub-*`, `qemu-user-binfmt`, ...),
+- install the Kali archive keyring (needed by `debootstrap`, to verify the Kali repositories),
+- install Kali's own `live-build` fork, adding Kali's repository (pinned, so it never takes over your system's packages).
+
+> **NOTE**
+> Kali's repository is added with a pin priority of `100`, so that Kali's packages never replace your distribution's ones. `live-build` is the only exception: it is pinned at `1001`, because Kali's fork is the reference implementation for this repository.
+> The pin is written _before_ any package is installed, otherwise APT would pick Kali's version of the build dependencies (e.g. `grub-efi-amd64-bin`), which conflicts with the distribution's ones.
+
+Available options:
+
+```console
+$ sudo ./install-deps.sh --distro-live-build   # Use the distribution's live-build, instead of Kali's fork
+$ sudo ./install-deps.sh --update              # Run "apt-get update" first
+$ ./install-deps.sh --help                    # Show the help
+```
+
+Once installed, you can check that everything is in place:
+
+```console
+$ ./build.sh --check
+┏━━(Kali Live image)
+┃  * Building a Kali Linux Live image for amd64 architecture
+┃ # System:
+┃  * Build environment is host (bare metal)
+┃  * Host architecture is amd64
+┃  * Host OS           : Ubuntu 26.04.1 LTS (Resolute Raccoon)
+┃  * live-build        : 3.0~a57-1ubuntu54 (modern)
+┃ ...
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ * Host setup looks good - Ubuntu 26.04.1 LTS (Resolute Raccoon), live-build 3.0~a57-1ubuntu54 (modern)
 ```
 
 ### Build From The Host (Kali)
@@ -61,6 +133,11 @@ Now you can use `./build.sh`, which will build a Kali live ISO straight on your 
 ### Build From The Host (Debian-based, non-Kali)
 
 If you are NOT using Kali as the base OS, you will need to install Kali's `kali-archive-keyring` as well as `live-build` itself, in order to fetch Kali's packages.
+The quickest way to do so is `./install-deps.sh` (see [Automatic Setup](#automatic-setup-recommended)), which takes care of everything, including adding Kali's repository.
+
+<details>
+<summary>Manual setup</summary>
+
 We can install the dependencies of `live-build` first, before pulling down Kali's (forked) packages.
 
 ```console
@@ -88,6 +165,19 @@ $ sudo apt-get install ./live-build_*_all.deb
 _NOTE: Replace `20YY.X` with the values shown [here, in `kali-archive-keyring`](https://http.kali.org/pool/main/k/kali-archive-keyring/)._
 
 _NOTE: Replace `live-build_xxx%2Bkalix_all.deb` with the values shown [here, in Kali's fork of live-build](https://http.kali.org/kali/pool/main/l/live-build/)._
+
+</details>
+
+- - -
+
+Alternatively, you can use the `live-build` package that your own distribution provides:
+
+```console
+$ sudo apt-get install --no-install-recommends \
+    live-build
+```
+
+The build script will then adapt itself to it (see [Supported Host Systems](#supported-host-systems)). Note that the 2025+ generation of `live-build` does not know about Kali's GRUB theme, so the resulting image boots with the default theme.
 
 - - -
 
@@ -136,6 +226,14 @@ $ IMAGE=registry.gitlab.com/kalilinux/build-scripts/kali-live:latest ./build-in-
 
 - - -
 
+The container image is based on Debian, but it can be based on any Debian or Ubuntu image, using the `BASE_IMAGE` build argument:
+
+```console
+$ docker build --build-arg BASE_IMAGE=docker.io/ubuntu:24.04 -t kali-build/kali-live .
+```
+
+- - -
+
 If you have both `docker` and `podman` installed, `build-in-container.sh` will default to using `podman`. To change this, prefix `CONTAINER=docker` before `./build-in-container.sh`:
 
 ```console
@@ -171,6 +269,10 @@ Live options:
   -H, --hostname HOSTNAME      Set system host name (default: kali)
   -P, --packages PKGS          Install extra packages (comma/space separated list)
 
+Host options:
+      --check                  Only check the host setup, do not build anything
+      --install-deps           Install the build dependencies on this host, then exit
+
 Apt caching proxy:
   Auto-detected: localhost:3142 (apt-cacher-ng), localhost:8000 (squid-deb-proxy).
   If detected and http_proxy is not set, http_proxy is exported automatically.
@@ -184,6 +286,7 @@ Examples:
   build.sh
   build.sh --branch kali-rolling
   build.sh -b kali-dev -v gnome -a arm64
+  build.sh --check
 ```
 
 _NOTE: Three flags do not share their variable's name: `--mirror` is `BUILD_MIRROR`, `--hostname` is `KALI_HOSTNAME` (bash already sets `HOSTNAME`) and `--output` is `OUT_DIR`. Every other flag is its own name, upper-cased (e.g. `--branch` is `BRANCH`)._
@@ -213,11 +316,13 @@ $ sudo ./build.sh
 ┃ # System:
 ┃  * Build environment is host (bare metal)
 ┃  * Host architecture is amd64
+┃  * Host OS           : Ubuntu 26.04.1 LTS (Resolute Raccoon)
+┃  * live-build        : 3.0~a57-1ubuntu54 (modern)
 ┃ # Build:
 ┃  * Branch              : kali-rolling
 ┃  * Build mirror        : http://http.kali.org/kali/
 ┃  * Keep temporary files: false
-┃  * Output              : /home/kali/kali-live/output/kali-linux-rolling-default-amd64.iso
+┃  * Output              : /home/kali/kali-live/output/kali-linux-rolling-live-amd64.iso
 ┃  * Variant             : default
 ┃  * Version             : rolling
 ┃ # Live:
@@ -267,7 +372,7 @@ The resulting `.iso` is a hybrid image <!-- except armhf, thats img -->: it can 
 
 ```console
 $ lsblk
-$ sudo dd if=output/kali-linux-rolling-default-amd64.iso of=/dev/<usb-drive> bs=4M status=progress oflag=sync
+$ sudo dd if=output/kali-linux-rolling-live-amd64.iso of=/dev/<usb-drive> bs=4M status=progress oflag=sync
 ```
 
 _NOTE: Make sure to use your actual USB device, such as `sdb` instead of `<usb-drive>`._
@@ -286,7 +391,7 @@ Being a hybrid ISO, it can also be run directly with QEMU:
 $ sudo apt-get install --no-install-recommends \
     qemu-system-x86
 $ qemu-system-x86_64 \
-    -cdrom output/kali-linux-rolling-default-amd64.iso \
+    -cdrom output/kali-linux-rolling-live-amd64.iso \
     -enable-kvm \
     -cpu host \
     -m 4096 \
@@ -296,10 +401,33 @@ $ qemu-system-x86_64 \
 ## Structure
 
 - `./build.sh` - the main entrypoint _(calls `live-build`'s `lb config`/`lb build`)_
+- `./install-deps.sh` - installs the build dependencies _(Kali, Debian, Ubuntu)_
 - `./build-in-container.sh` - wraps `./build.sh` inside the build-helper container environment _(using [`./Dockerfile`](./Dockerfile))_
 - `./Dockerfile` - the build-helper container _(`live-build`/`apt-utils`)_
 - `./auto/` - `live-build`'s own `config`/`clean` hook scripts
 - `./kali-config/` - the `live-build` config tree: `common/` (shared) plus one `variant-*/` directory per desktop/edition
+- `./docs/` - the "how it works" documentation _([English](./docs/HOW-IT-WORKS.md) / [Español](./docs/HOW-IT-WORKS.es.md))_
+- `./packaging/` - the Debian package (`deb`) and source archive (`zip`) packaging
+
+## Packaging
+
+The repository itself can be packaged, for distribution:
+
+```console
+$ ./packaging/build-package.sh
+```
+
+It produces two artifacts in `./output/packages/`:
+
+- `kali-live-ubuver_<version>_all.deb` - a Debian package, installing the build-scripts in `/usr/share/kali-live-ubuver/`, plus the `kali-live-build` and `kali-live-install-deps` wrappers in `/usr/bin/`
+- `kali-live-ubuver_<version>.zip` - a source archive, with the whole repository
+
+The version defaults to the latest git tag:
+
+```console
+$ ./packaging/build-package.sh --version 1.0.0
+$ ./packaging/build-package.sh --output-dir /tmp/packages
+```
 
 ## CI Overview
 
@@ -312,7 +440,9 @@ The [`./.gitlab-ci.yml`](./.gitlab-ci.yml) pipeline:
 
 There are a few known limitations of using this build-script:
 
-- [Docker rootless](https://docs.docker.com/engine/security/rootless/) is untested
+- [Docker rootless](https://docs.docker.com/engine/security/rootless/) cannot build the Debian-Installer stage: unpacking its initramfs needs to create device nodes (e.g. `/dev/console`), which the kernel forbids inside a user namespace. Use a rootful container, or build on the host
 - `podman` rootless requires `sudo`, see [Build From Within A Container](#build-from-within-a-container)
+- The 2025+ generation of `live-build` does not support Kali's GRUB theme, nor a different distribution for the chroot and the shipped image _(see [Supported Host Systems](#supported-host-systems))_
+- The 2025+ generation of `live-build` builds the initramfs with `initramfs-tools`, instead of Kali's usual `dracut`, because it insists on installing the `live-boot` package _(which conflicts with `dracut`)_
 
-_If you find something, [let us know](https://gitlab.com/kalilinux/build-scripts/kali-live/-/work_items)!_
+_If you find something, [let us know](https://gitlab.com/essential_repos/kali-live-ubuver/-/work_items)!_
