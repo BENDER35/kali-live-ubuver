@@ -1,5 +1,8 @@
 ## REF: https://hub.docker.com/_/debian
-FROM docker.io/debian:stable-slim
+##   The base image can be overridden, e.g. with:
+##     $ docker build --build-arg BASE_IMAGE=docker.io/ubuntu:24.04 -t kali-build/kali-live .
+ARG BASE_IMAGE="docker.io/debian:stable-slim"
+FROM ${BASE_IMAGE}
 
 RUN /bin/bash -o pipefail -c '\
   ## Update package index
