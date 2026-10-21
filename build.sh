@@ -44,6 +44,7 @@ DEFAULT_VARIANT="default"
 ARCH="${ARCH:-$DEFAULT_ARCH}"
 BRANCH="${BRANCH:-$DEFAULT_BRANCH}"
 BUILD_MIRROR="${BUILD_MIRROR:-$DEFAULT_BUILD_MIRROR}"
+CHECK_ONLY="false"
 DEBUG="${DEBUG:-}"
 HOST_ARCH=$( dpkg --print-architecture 2>/dev/null || true )   # Alt: $( uname -m )
 KALI_HOSTNAME="${KALI_HOSTNAME:-$DEFAULT_KALI_HOSTNAME}"
@@ -57,6 +58,19 @@ PROMPT="#"
 SCRATCHPAD_DIR="${PWD}/chroot"   # Build working directory, becomes the chroot's "/". Not settable, live-build fixes this path
 VARIANT="${VARIANT:-$DEFAULT_VARIANT}"
 VERSION="${VERSION:-}"   # Its default value depends on ${BRANCH}  See: default_version()
+
+## Host OS detection (see: detect_os)
+HOST_OS_ID=""            # e.g. "kali", "debian", "ubuntu"
+HOST_OS_NAME=""          # e.g. "Kali Linux", "Debian GNU/Linux", "Ubuntu"
+HOST_OS_VERSION=""       # e.g. "2026.1", "12 (bookworm)", "26.04"
+HOST_OS_FAMILY=""        # "kali", "debian" or "other"
+
+## Installed "live-build" detection (see: detect_live_build)
+LIVE_BUILD_FLAVOUR=""    # "kali" (Kali's fork), "legacy" (upstream 2020-2024), "modern" (upstream 2025+)
+LIVE_BUILD_VERSION=""
+
+## Host packages required to build an image
+REQUIRED_PACKAGES="apt-utils debootstrap cpio ca-certificates wget"
 
 ## Apt caching proxies to auto-detect
 KNOWN_CACHING_PROXIES="\
@@ -99,6 +113,10 @@ ${PROJECT} options:
   -H, --hostname HOSTNAME      Set system host name (default: $( b "${DEFAULT_KALI_HOSTNAME}" ))
   -P, --packages PKGS          Install extra packages (comma/space separated list)
 
+Host options:
+      --check                  Only check the host setup, do not build anything
+      --install-deps           Install the build dependencies on this host, then exit
+
 Apt caching proxy:
   Auto-detected: localhost:3142 (apt-cacher-ng), localhost:8000 (squid-deb-proxy).
   If detected and http_proxy is not set, http_proxy is exported automatically.
@@ -112,6 +130,7 @@ Examples:
   $( basename "${0}" )
   $( basename "${0}" ) --branch kali-rolling
   $( basename "${0}" ) -b kali-dev -v gnome -a arm64
+  $( basename "${0}" ) --check
 EOF
   exit 0
 }
@@ -338,18 +357,168 @@ create_image() {
   vrun mv -fv ./live-image-*."${OUT_EXT}" "${OUT_DIR}/${OUT_FILENAME}"
 }
 
-## check_os - check the host
-check_os() {
-  if grep -q -e "^ID=debian" -e "^ID_LIKE=debian" /usr/lib/os-release; then
-    # shellcheck disable=SC1091
-    debug "OS: $( . /usr/lib/os-release && echo "${NAME}" "${VERSION}" )"
-  elif [ -e /etc/debian_version ]; then
-    debug "OS: $( cat /etc/debian_version )"
-  else
-    fail "Non Debian-based OS"
+## detect_os - detect the host operating system
+##   Sets: ${HOST_OS_ID}, ${HOST_OS_NAME}, ${HOST_OS_VERSION}, ${HOST_OS_FAMILY}
+##   REF: https://www.freedesktop.org/software/systemd/man/latest/os-release.html
+detect_os() {
+  local _os_release=""
+  local _os_values=""
+
+  if [ -r "/etc/os-release" ]; then
+    _os_release="/etc/os-release"
+  elif [ -r "/usr/lib/os-release" ]; then
+    _os_release="/usr/lib/os-release"
   fi
 
-  require_package live-build "1:20250814+kali2"
+  if [ -z "${_os_release}" ]; then
+    HOST_OS_ID="unknown"
+    HOST_OS_NAME="unknown"
+    HOST_OS_VERSION=""
+    HOST_OS_FAMILY="other"
+    return 0
+  fi
+
+  ## Sourced in a subshell, so that ${VERSION}, ${VARIANT}, ... are not overwritten
+  # shellcheck disable=SC1090
+  _os_values=$( . "${_os_release}" 2>/dev/null || true; printf '%s\n' "${ID:-}" "${ID_LIKE:-}" "${NAME:-}" "${VERSION:-}" )
+
+  HOST_OS_ID=$( printf '%s\n' "${_os_values}" | sed -n '1p' )
+  local _id_like=
+  _id_like=$( printf '%s\n' "${_os_values}" | sed -n '2p' )
+  HOST_OS_NAME=$( printf '%s\n' "${_os_values}" | sed -n '3p' )
+  HOST_OS_VERSION=$( printf '%s\n' "${_os_values}" | sed -n '4p' )
+
+  [ -n "${HOST_OS_ID}" ] || HOST_OS_ID="unknown"
+  [ -n "${HOST_OS_NAME}" ] || HOST_OS_NAME="${HOST_OS_ID}"
+  HOST_OS_FAMILY="other"
+
+  case "${HOST_OS_ID}" in
+    kali)
+      HOST_OS_FAMILY="kali"
+      ;;
+    debian|ubuntu)
+      HOST_OS_FAMILY="debian"
+      ;;
+    *)
+      ## Derivatives: Parrot, Devuan, Kali-based, Ubuntu-based, ...
+      case " ${_id_like} " in
+        *" kali "*)
+          HOST_OS_FAMILY="kali"
+          ;;
+        *" debian "*)
+          HOST_OS_FAMILY="debian"
+          ;;
+      esac
+      ;;
+  esac
+}
+
+## detect_live_build - detect the installed "live-build" package
+##   Sets: ${LIVE_BUILD_FLAVOUR}, ${LIVE_BUILD_VERSION}
+##   "kali"    - Kali's own fork of live-build (used by the Kali team)
+##   "legacy"  - upstream live-build, 2020-2024 generation (Debian bookworm/trixie)
+##   "modern"  - upstream live-build, 2025+ generation (Debian sid, Ubuntu 25.10+)
+detect_live_build() {
+  LIVE_BUILD_VERSION="$( dpkg-query -f '${Version}' -W live-build 2>/dev/null || true )"
+
+  if [ -z "${LIVE_BUILD_VERSION}" ]; then
+    LIVE_BUILD_FLAVOUR="missing"
+    return 1
+  fi
+
+  ## The 2025+ generation ships "lb_config", the older ones ship "config"
+  if [ -f "/usr/lib/live/build/lb_config" ]; then
+    LIVE_BUILD_FLAVOUR="modern"
+  elif [ -f "/usr/lib/live/build/config" ]; then
+    LIVE_BUILD_FLAVOUR="legacy"
+  else
+    LIVE_BUILD_FLAVOUR="unknown"
+  fi
+
+  ## Kali's fork is based on the older generation, but patches it
+  case "${LIVE_BUILD_VERSION}" in
+    *+kali*)
+      LIVE_BUILD_FLAVOUR="kali"
+      ;;
+  esac
+
+  debug "live-build: ${LIVE_BUILD_VERSION} (${LIVE_BUILD_FLAVOUR})"
+  return 0
+}
+
+## install_deps - install the build dependencies on this host
+install_deps() {
+  local _script="${PWD}/install-deps.sh"
+
+  if [ ! -e "${_script}" ]; then
+    fail "Cannot find ${_script}"
+  fi
+
+  if [ "$( id -u )" -ne 0 ]; then
+    fail "Installing the dependencies requires root privileges. Please run: sudo ./install-deps.sh"
+  fi
+
+  exec "${_script}"
+}
+
+## check_os - check the host
+check_os() {
+  detect_os
+
+  case "${HOST_OS_FAMILY}" in
+    kali)
+      debug "OS: ${HOST_OS_NAME} ${HOST_OS_VERSION}"
+      ;;
+    debian)
+      debug "OS: ${HOST_OS_NAME} ${HOST_OS_VERSION}"
+      ;;
+    *)
+      fail "Unsupported host OS: ${HOST_OS_NAME} ${HOST_OS_VERSION} (Kali Linux, Debian and Ubuntu are supported)"
+      ;;
+  esac
+
+  if ! detect_live_build; then
+    fail "You need live-build, but it is not installed. Run: sudo ./install-deps.sh"
+  fi
+
+  case "${LIVE_BUILD_FLAVOUR}" in
+    kali)
+      require_package live-build "1:20250814+kali2"
+      ;;
+    legacy)
+      require_package live-build "20230502"
+      ;;
+    modern)
+      ## Some distributions use their own versioning scheme (e.g. Ubuntu's
+      ##   "3.0~a57-1ubuntu54"), so the version is only checked when it looks
+      ##   like an upstream, date-based one
+      case "${LIVE_BUILD_VERSION}" in
+        *20[0-9][0-9][0-9][0-9][0-9][0-9]*)
+          require_package live-build "20250505"
+          ;;
+        *)
+          debug "Skipping the live-build version check (${LIVE_BUILD_VERSION})"
+          ;;
+      esac
+      ;;
+    *)
+      fail "Unrecognized live-build installation (${LIVE_BUILD_VERSION}), please install it with: sudo ./install-deps.sh"
+      ;;
+  esac
+
+  ## The Kali archive keyring is needed by debootstrap, to verify the Kali repositories
+  if [ ! -e "/usr/share/keyrings/kali-archive-keyring.gpg" ]; then
+    fail "You need the Kali archive keyring (/usr/share/keyrings/kali-archive-keyring.gpg). Run: sudo ./install-deps.sh"
+  fi
+
+  ## Host packages needed by live-build, to build an image
+  local _pkg=
+  for _pkg in ${REQUIRED_PACKAGES}; do
+    if ! dpkg-query -W "${_pkg}" >/dev/null 2>&1; then
+      fail "You need the '${_pkg}' package. Run: sudo ./install-deps.sh"
+    fi
+  done
+  unset _pkg
 }
 
 ## valid_hostname <name> - check name is letters/digits/hyphens, no leading/trailing hyphen
@@ -449,6 +618,8 @@ while [ "${#}" -gt 0 ]; do
     -P|--packages)         require_arg "${1}" "${2:-}"; PACKAGES="${PACKAGES} ${2}"; shift 2 ;;
     -v|--variant)          require_arg "${1}" "${2:-}"; VARIANT="${2}";              shift 2 ;;
     -x|--version)          require_arg "${1}" "${2:-}"; VERSION="${2}";              shift 2 ;;
+    --check)               CHECK_ONLY="true";                                        shift ;;
+    --install-deps)        install_deps;                                            shift ;;
     *)                     fail "Unknown option: ${1}" ;;
   esac
 done
@@ -581,6 +752,8 @@ point "Building a Kali Linux $( b "${PROJECT} ${PLATFORM}" ) for $( b "${ARCH}" 
 echo "# System:"
 point "Build environment is $( b "${_env}" )"
 point "Host architecture is $( b "${HOST_ARCH}" )${_cross_build}"
+point "Host OS           : $( b "${HOST_OS_NAME}" ) $( b "${HOST_OS_VERSION}" )"
+point "live-build        : $( b "${LIVE_BUILD_VERSION}" ) ($( b "${LIVE_BUILD_FLAVOUR}" ))"
 
 echo "# Build:"
 point "Branch              : $( b "${BRANCH}" )"
@@ -607,6 +780,13 @@ else
 fi
 } | kali_message "Kali ${PROJECT} ${PLATFORM}"
 unset _cross_build _env _virt _port _proxy
+
+## Only check the host setup, do not build anything
+if [ "${CHECK_ONLY}" = "true" ]; then
+  echo ""
+  point "$( b "Host setup looks good" ) - ${HOST_OS_NAME} ${HOST_OS_VERSION}, live-build ${LIVE_BUILD_VERSION} (${LIVE_BUILD_FLAVOUR})"
+  exit 0
+fi
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 

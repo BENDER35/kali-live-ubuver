@@ -54,6 +54,44 @@ while [ $# -gt 0 ]; do
 done
 eval set -- "$temp"
 
+## Live-build capability detection
+##   Kali's fork of live-build (and the 2020-2024 upstream generation) and the
+##   2025+ upstream generation use different option names for the very same
+##   features. Instead of hard-coding one of them, we detect what the
+##   "live-build" installed on this host actually supports.
+##   REF: https://gitlab.com/kalilinux/packages/live-build
+##   NOTE: "noauto" is used, so that this script does not call itself again
+lb_help="$( lb config noauto --help 2>&1 || true )"
+
+lb_has_option() {
+  local _opt="$1"
+  local _f=
+
+  case "${lb_help}" in
+    *"${_opt}"*)
+      return 0
+      ;;
+  esac
+
+  ## Fallback: look into the installed live-build scripts themselves
+  for _f in /usr/lib/live/build/lb_config \
+           /usr/lib/live/build/config \
+           /usr/share/live/build/bin/lb_config; do
+    [ -f "${_f}" ] || continue
+    if grep -q -- "${_opt}" "${_f}"; then
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+## lb_is_modern - return 0 when the 2025+ generation of live-build is used
+##   The 2025+ generation is the only one knowing about "--bootstrap-keyring"
+lb_is_modern() {
+  lb_has_option --bootstrap-keyring
+}
+
 # Resolve release name
 dist=$(wget -q -O- "$kali_mirror/dists/$dist/Release" | awk '/^Codename:/ {print $2}')
 if [ -z "$dist" ]; then
@@ -79,7 +117,11 @@ case "$arch" in
   lb_opts+=(--debian-installer live)
   ;;
   arm64)
-  lb_opts+=(--bootloaders grub-efi --uefi-secure-boot disable)
+  if lb_has_option --bootloaders; then
+    lb_opts+=(--bootloaders grub-efi --uefi-secure-boot disable)
+  else
+    lb_opts+=(--bootloader grub)
+  fi
   ;;
   armhf)
   lb_opts+=(--binary-images hdd --binary-filesystem ext4 --chroot-filesystem none)
@@ -94,8 +136,16 @@ case "$dist" in
   kali-last-snapshot)
   # We don't want kali-last-snapshot to end up in the image, it
   # should be replaced with kali-rolling
-  lb_opts+=(--distribution-binary kali-rolling)
-  lb_opts+=(--debootstrap-script /usr/share/debootstrap/scripts/kali-rolling)
+  if lb_has_option --distribution-binary; then
+    lb_opts+=(--distribution-binary kali-rolling)
+  else
+    echo "WARNING: This live-build version cannot separate the chroot and the" >&2
+    echo "WARNING: binary distributions, so the shipped image will point to" >&2
+    echo "WARNING: '${dist}' instead of 'kali-rolling'" >&2
+  fi
+  if lb_has_option --debootstrap-script; then
+    lb_opts+=(--debootstrap-script /usr/share/debootstrap/scripts/kali-rolling)
+  fi
   ;;
 esac
 
@@ -120,30 +170,76 @@ if [ -n "$enable_pu" ]; then
     > config/archives/kali-proposed-updates.list.binary
 fi
 
+## The 2025+ generation of live-build installs the "live-boot" package inside
+##   the chroot. That package needs "initramfs-tools", which conflicts with
+##   Kali's "dracut" (both of them provide the initramfs for the kernel).
+##   Requesting "initramfs-tools" explicitly makes apt pick it over "dracut",
+##   so that "live-boot" can be installed.
+##   The Kali/legacy generation does not install "live-boot" at all (Kali's
+##   live system is dracut-based), so it must be left alone.
+if lb_is_modern; then
+  mkdir -p config/package-lists
+  echo "initramfs-tools" > config/package-lists/zzz-initramfs.list.chroot
+fi
+
+# Common options, supported by every flavour of live-build
+lb_opts+=(
+  --apt-indices=false
+  --distribution "$dist"
+  --debian-installer-distribution "$dist"
+  --archive-areas "main contrib non-free non-free-firmware"
+  --keyring-packages kali-archive-keyring
+  --backports false
+  --source false
+  --firmware-binary true
+  --firmware-chroot true
+  --mirror-bootstrap "$kali_mirror"
+  --mirror-debian-installer "$kali_mirror"
+  --mirror-binary "$public_kali_mirror"
+  --iso-application "Kali Linux"
+  --iso-publisher "Kali"
+  --iso-volume "Kali Live"
+  --linux-packages linux-image
+  --memtest memtest86+
+  --bootappend-live "boot=live components quiet splash noeject"
+  --bootappend-install "net.ifnames=0"
+  --security false
+  --win32-loader false
+  ## The 2025+ generation picks the "mode" from the host OS (e.g. "ubuntu"),
+  ## which would change the whole layout of the image
+  --mode debian
+)
+
+# Keyring used by debootstrap, to verify the Kali repositories
+if lb_has_option --debootstrap-options; then
+  lb_opts+=(--debootstrap-options "--keyring=/usr/share/keyrings/kali-archive-keyring.gpg")
+else
+  ## The 2025+ generation relies on the keyring being installed on the host
+  lb_opts+=(--bootstrap-keyring kali-archive-keyring)
+fi
+
+# Kali uses systemd as its init system
+##   The 2025+ generation defaults to "sysvinit", which conflicts with the
+##   "systemd-sysv" package of the Kali chroot
+if lb_has_option --initsystem; then
+  lb_opts+=(--initsystem systemd)
+fi
+
+# The "updates" suite does not exist in Kali
+##   The 2020-2024 generation calls it "--updates", the 2025+ one "--volatile"
+if lb_has_option --updates; then
+  lb_opts+=(--updates false)
+elif lb_has_option --volatile; then
+  lb_opts+=(--volatile false)
+fi
+
+# Failsafe boot parameters
+if lb_has_option --bootappend-live-failsafe; then
+  lb_opts+=(--bootappend-live-failsafe "boot=live components noeject memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal")
+elif lb_has_option --bootappend-failsafe; then
+  lb_opts+=(--bootappend-failsafe "boot=live components noeject memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal")
+fi
+
 lb config noauto \
-  --apt-indices=false \
-  --distribution "$dist" \
-  --debian-installer-distribution "$dist" \
-  --archive-areas "main contrib non-free non-free-firmware" \
-  --debootstrap-options "--keyring=/usr/share/keyrings/kali-archive-keyring.gpg" \
-  --keyring-packages kali-archive-keyring \
-  --updates false \
-  --backports false \
-  --source false \
-  --firmware-binary true \
-  --firmware-chroot true \
-  --mirror-bootstrap "$kali_mirror" \
-  --mirror-debian-installer "$kali_mirror" \
-  --mirror-binary "$public_kali_mirror" \
-  --iso-application "Kali Linux" \
-  --iso-publisher "Kali" \
-  --iso-volume "Kali Live" \
-  --linux-packages linux-image \
-  --memtest memtest86+ \
-  --bootappend-live "boot=live components quiet splash noeject" \
-  --bootappend-live-failsafe "boot=live components noeject memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal" \
-  --bootappend-install "net.ifnames=0" \
-  --security false \
-  --win32-loader false \
   "${lb_opts[@]}" \
   "$@"
