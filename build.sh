@@ -23,13 +23,9 @@ trap 'echo "ERROR: ${BASH_SOURCE[0]}:${LINENO} (status ${?})" >&2' ERR
 trap 'cleanup_chroot; cleanup_perms' EXIT
 trap 'cleanup_ps' INT TERM   # cleanup_fs is added once ${KEEP} is parsed
 
-cd "$( dirname "$( readlink -f "${BASH_SOURCE[0]}" )" )"
+SCRIPT_DIR="$( dirname "$( readlink -f "${BASH_SOURCE[0]}" )" )"
+cd "${SCRIPT_DIR}"
 
-# - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-
-#
-## Variables
-#
 
 ## Defaults
 DEFAULT_ARCH="amd64"
@@ -49,7 +45,25 @@ DEBUG="${DEBUG:-}"
 HOST_ARCH=$( dpkg --print-architecture 2>/dev/null || true )   # Alt: $( uname -m )
 KALI_HOSTNAME="${KALI_HOSTNAME:-$DEFAULT_KALI_HOSTNAME}"
 KEEP="${KEEP:-$DEFAULT_KEEP}"
+if [ -n "${OUT_DIR:-}" ]; then
+  _OUT_DIR_EXPLICIT=1
+else
+  _OUT_DIR_EXPLICIT=0
+fi
 OUT_DIR="${OUT_DIR:-$DEFAULT_OUT_DIR}"
+
+## When installed from the .deb release, write the ISOs into the invoking
+##   user's profile (~/output) instead of the package's own directory.
+if [ "${_OUT_DIR_EXPLICIT:-0}" = "0" ] && [[ "${SCRIPT_DIR}" == /usr/share/* ]]; then
+  if [ -n "${SUDO_UID:-}" ] && [ "${SUDO_UID}" != "0" ]; then
+    _user_home="$( getent passwd "${SUDO_UID}" | cut -d: -f6 )"
+  else
+    _user_home="${HOME}"
+  fi
+  [ -n "${_user_home}" ] || _user_home="${HOME}"
+  DEFAULT_OUT_DIR="${_user_home}/output"
+  OUT_DIR="${DEFAULT_OUT_DIR}"
+fi
 OUT_FILENAME=
 PACKAGES="${PACKAGES:-$DEFAULT_PACKAGES}"
 PLATFORM="image"
