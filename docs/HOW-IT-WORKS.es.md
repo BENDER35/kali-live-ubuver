@@ -21,7 +21,7 @@ Para la versión en inglés de este documento, consulta
 - [Fase 0 - Detección del host](#fase-0---detección-del-host)
 - [Fase 1 - Limpieza](#fase-1---limpieza)
 - [Fase 2 - Configuración (`lb config`)](#fase-2---configuración-lb-config)
-- [Fase 3 - Ajustes de settings](#fase-3---ajustes-de-settings)
+- [Fase 3 - Ajustes de configuración](#fase-3---ajustes-de-configuración)
 - [Fase 4 - Compilación (`lb build`)](#fase-4---compilación-lb-build)
 - [Fase 5 - Empaquetado del artefacto](#fase-5---empaquetado-del-artefacto)
 - [Cómo se gestionan las generaciones de `live-build`](#cómo-se-gestionan-las-generaciones-de-live-build)
@@ -262,7 +262,7 @@ generaciones antiguas simplemente ignoran la opción desconocida.
 
 ---
 
-## Fase 3 - Ajustes de settings
+## Fase 3 - Ajustes de configuración
 
 Tras `lb config`, `build.sh` aplica los ajustes propios del usuario:
 
@@ -486,6 +486,22 @@ Estás haciendo compilación cruzada y falta `qemu-user-binfmt`:
 $ sudo apt-get install --no-install-recommends qemu-user-binfmt
 ```
 
+### La compilación falla con `mount: /build/chroot/sys: permission denied`
+
+`live-build` monta un `sysfs` nuevo en `chroot/sys`. Un contenedor **rootless**
+no puede hacerlo con las capacidades granulares que `build-in-container.sh`
+usa normalmente. El envoltorio detecta Docker rootless y cambia a `--privileged`
+automáticamente _(el contenedor sigue confinado por el espacio de nombres de
+usuario de rootless)_; también puedes pedirlo explícitamente:
+
+```console
+$ ./build-in-container.sh --privileged [...]
+```
+
+Podman rootless se trata de otra forma: el envoltorio se reejecuta con `sudo`,
+así que el contenedor es rootful. Si arrancas el contenedor a mano, añade
+`--privileged` también.
+
 ### La compilación falla con `cpio: dev/console: Cannot mknod: Operation not permitted`
 
 La etapa del Debian-Installer desempaqueta un initramfs que contiene nodos de
@@ -493,9 +509,11 @@ dispositivo. Para crearlos hace falta `CAP_MKNOD` **en el espacio de nombres de
 usuario inicial**, y el kernel nunca lo concede dentro de un espacio de
 nombres de usuario.
 
-En la práctica, esto significa que la compilación no puede hacerse en un
-contenedor **rootless** (Docker rootless, Podman rootless). Usa un contenedor
-rootful, o compila directamente en el host:
+Esto sigue afectando a un contenedor **rootless** (Docker rootless, Podman
+rootless), incluso con `--privileged`. La generación 2025+ de `live-build`
+desactiva la etapa del Debian-Installer, así que una compilación solo-imagen
+_(como `--variant minimal`)_ sí puede funcionar. Para una imagen completa, usa
+un contenedor rootful, o compila directamente en el host:
 
 ```console
 $ sudo ./build.sh --variant minimal

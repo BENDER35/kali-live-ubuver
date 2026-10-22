@@ -480,15 +480,33 @@ You are cross-building and `qemu-user-binfmt` is missing:
 $ sudo apt-get install --no-install-recommends qemu-user-binfmt
 ```
 
+### The build fails with `mount: /build/chroot/sys: permission denied`
+
+`live-build` mounts a fresh `sysfs` on `chroot/sys`. A **rootless** container
+cannot do that with the granular capabilities that `build-in-container.sh`
+otherwise uses. The wrapper detects rootless Docker and switches to
+`--privileged` automatically _(still confined by the rootless user namespace)_;
+you can also request it explicitly:
+
+```console
+$ ./build-in-container.sh --privileged [...]
+```
+
+Rootless Podman is handled differently: the wrapper re-executes itself with
+`sudo`, so the container is rootful. If you start the container by hand, add
+`--privileged` as well.
+
 ### The build fails with `cpio: dev/console: Cannot mknod: Operation not permitted`
 
 The Debian-Installer stage unpacks an initramfs that contains device nodes.
 Creating them requires `CAP_MKNOD` **in the initial user namespace**, which
 the kernel never grants inside a user namespace.
 
-In practice, this means the build cannot run in a **rootless** container
-(rootless Docker, rootless Podman). Use a rootful container, or build
-directly on the host:
+This still applies to a **rootless** container (rootless Docker, rootless
+Podman), even with `--privileged`. The 2025+ generation of `live-build`
+disables the Debian-Installer stage, so an image-only build _(such as
+`--variant minimal`)_ can work there. For a full-featured image, use a rootful
+container, or build directly on the host:
 
 ```console
 $ sudo ./build.sh --variant minimal

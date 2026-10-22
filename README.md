@@ -1,6 +1,10 @@
-# Kali-Live Build-Script
+<p align="center">
+  <img src="./docs/assets/kali-logo.svg" alt="Kali Linux" width="420">
+</p>
 
-_Kali Linux live ISO builder, via `live-build`._
+<h1 align="center">Kali-Live Build-Script</h1>
+
+<p align="center"><em>Kali Linux live ISO builder, via <code>live-build</code>.</em></p>
 
 These are the same [build-scripts](https://gitlab.com/kalilinux/build-scripts) that the [Kali team](https://www.kali.org/) uses to generate the official Kali Linux base images, found on [kali.org/get-kali/](https://www.kali.org/get-kali/), **adapted to also run on Ubuntu and Debian-based hosts**.
 
@@ -191,6 +195,12 @@ If you prefer to build from within a container, you will need to install and con
 
 - `docker` requires the user to be added to the Docker group, or using the root account (e.g. `$ sudo ./build-in-container.sh`).
 - `podman` has been tested with rootful (e.g. `$ sudo ./build-in-container.sh`). If run rootless, `build-in-container.sh` will attempt to elevate itself via `sudo`, see [Known Limitations](#known-limitations). <!-- lb mounts a fresh sysfs (${PWD}/chroot/sys), which clashes with --network host -->
+
+**Rootless Docker** needs a privileged container to mount the chroot's `sysfs`. `build-in-container.sh` detects this and adds `--privileged` automatically _(the container is still confined by the rootless user namespace)_. You can also request it explicitly:
+
+```console
+$ ./build-in-container.sh --privileged [...]
+```
 
 - - -
 
@@ -429,6 +439,33 @@ $ ./packaging/build-package.sh --version 1.0.0
 $ ./packaging/build-package.sh --output-dir /tmp/packages
 ```
 
+### Download a packaged release
+
+Every release is published on the GitLab Releases page:
+
+- <https://gitlab.com/essential_repos/kali-live-ubuver/-/releases>
+
+Each release ships three assets:
+
+| Asset | What it is |
+|-------|------------|
+| `kali-live-ubuver_<version>.zip` | The complete source archive _(scripts, `auto/`, `kali-config/`, `docs/`, `packaging/`)_ |
+| `kali-live-ubuver_<version>_all.deb` | The Debian package, with the `kali-live-build` and `kali-live-install-deps` wrappers |
+| `kali-live-ubuver_<version>_sha256sum.txt` | The SHA256 checksums of both files |
+
+The assets are attached with public download links, so they can be fetched without a GitLab account:
+
+```console
+$ VERSION=2026.4
+$ BASE=https://gitlab.com/essential_repos/kali-live-ubuver/-/releases/permalink/latest/downloads
+$ wget "${BASE}/kali-live-ubuver_${VERSION}.zip"
+$ wget "${BASE}/kali-live-ubuver_${VERSION}_all.deb"
+$ wget "${BASE}/kali-live-ubuver_${VERSION}_sha256sum.txt"
+$ sha256sum -c kali-live-ubuver_${VERSION}_sha256sum.txt
+```
+
+_Replace `VERSION` with the release you want. The `permalink/latest` URL always points at the newest release._
+
 ## CI Overview
 
 The [`./.gitlab-ci.yml`](./.gitlab-ci.yml) pipeline:
@@ -440,7 +477,7 @@ The [`./.gitlab-ci.yml`](./.gitlab-ci.yml) pipeline:
 
 There are a few known limitations of using this build-script:
 
-- [Docker rootless](https://docs.docker.com/engine/security/rootless/) cannot build the Debian-Installer stage: unpacking its initramfs needs to create device nodes (e.g. `/dev/console`), which the kernel forbids inside a user namespace. Use a rootful container, or build on the host
+- [Docker rootless](https://docs.docker.com/engine/security/rootless/) cannot create device nodes (e.g. `/dev/console`), which the kernel forbids inside a user namespace. `build-in-container.sh` runs such containers with `--privileged` so that `live-build` can mount the chroot's `sysfs`, but the Debian-Installer stage still cannot run. Use a rootful container or build on the host for full-featured images; the 2025+ generation of `live-build` disables that stage, so image-only builds can work
 - `podman` rootless requires `sudo`, see [Build From Within A Container](#build-from-within-a-container)
 - The 2025+ generation of `live-build` does not support Kali's GRUB theme, nor a different distribution for the chroot and the shipped image _(see [Supported Host Systems](#supported-host-systems))_
 - The 2025+ generation of `live-build` builds the initramfs with `initramfs-tools`, instead of Kali's usual `dracut`, because it insists on installing the `live-boot` package _(which conflicts with `dracut`)_

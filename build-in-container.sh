@@ -26,6 +26,7 @@ CONTAINER="${CONTAINER:-}"
 FORCE=0
 IMAGE="${IMAGE:-kali-build/kali-live}"
 OPTS=()
+PRIVILEGED=0
 SUDO=()   # Cannot be rootless
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -70,7 +71,8 @@ build_container() {
 _passthrough=()
 while [ $# -gt 0 ]; do
   case "${1}" in
-    --force)  FORCE=1;                shift ;;
+    --force)      FORCE=1;      shift ;;
+    --privileged) PRIVILEGED=1; shift ;;
     ## Consumed, not forwarded - the --volume below needs OUT_DIR, and it must be absolute
     -o|--output)
               OUT_DIR="$( realpath -m -- "${2:-}" )"; shift 2 ;;
@@ -108,7 +110,26 @@ else
   fi
 fi
 
+## Rootless Docker cannot mount a fresh sysfs (/sys) with the granular
+##   capabilities below: the mount is refused by the kernel inside a user
+##   namespace. A "privileged" rootless container can, and is still confined
+##   by that user namespace. The alternative is a rootful container or the host.
+ROOTLESS=0
+if [ "${CONTAINER}" = "docker" ]; then
+  case "$( docker info --format '{{json .SecurityOptions}}' 2>/dev/null || true )" in
+    *rootless*) ROOTLESS=1 ;;
+  esac
+fi
+if [ "${ROOTLESS}" -eq 1 ] && [ "${PRIVILEGED}" -eq 0 ]; then
+  PRIVILEGED=1
+  warn "Rootless Docker detected, using a privileged build container"
+  warn "live-build needs to mount sysfs, which rootless Docker only allows in privileged mode"
+fi
+
 ## Permissions & security
+if [ "${PRIVILEGED}" -eq 1 ]; then
+  OPTS+=( --privileged )
+else
 OPTS+=(
   ## The list of "--cap-add=[...]" came from `bpftrace` observing cap_capable() during various `./build.sh` runs, all using a --privileged container, with various arguments/options/flags where possible:
   ##   Including kali-linux-default metapackage, custom mirror, custom scratchpad/tmp/output dirs and cross building
@@ -186,19 +207,37 @@ OPTS+=(
   --security-opt apparmor=unconfined    # > mount: /build/chroot/dev/pts: devpts-live already mounted or mount point busy.
                                         # > mount: /build/chroot/proc: proc-live already mounted or mount point busy.
 )
+fi
+
+## In a rootless Docker daemon, the container's root is the invoking user, so
+##   chowning to 0 inside the container hands the files back to them. Using the
+##   host UID here would map to a subordinate UID and break the repository.
+if [ "${ROOTLESS}" -eq 1 ]; then
+  HOST_UID=0
+  HOST_GID=0
+else
+  HOST_UID="${SUDO_UID:-$( id -u )}"
+  HOST_GID="${SUDO_GID:-$( id -g )}"
+fi
+
+## Rootless Docker cannot mount sysfs when its user namespace does not own the
+##   network namespace (i.e. with --network host), so drop back to the bridge
+##   network there. A rootful container keeps --network host, so that the
+##   apt-caching proxy on the host can be detected.
+if [ "${ROOTLESS}" -eq 0 ]; then
+  OPTS+=( --network host )
+fi
 
 ## Core values
 OPTS+=(
   --rm
 
-  --network host   # Needed to reach detect_apt_caching_proxy()'s proxy, or a LAN --mirror   # podman will not build without it, docker builds unchanged
-
   --volume "${PWD}:/build"   # Will not build without it: --workdir /build is empty and the entrypoint is not found   # Alt: ${PWD}:/srv or ${PWD}:/recipes   # Alt: --mount type=bind,source=${PWD},destination=/recipes
   --workdir /build
 
   ## This is for ./build.sh, so it can hand ${OUT_DIR} back to the invoking user (matters more if ran with sudo)
-  --env "HOST_UID=${SUDO_UID:-$( id -u )}"
-  --env "HOST_GID=${SUDO_GID:-$( id -g )}"
+  --env "HOST_UID=${HOST_UID}"
+  --env "HOST_GID=${HOST_GID}"
 )
 
 ## If stdin is an option, use tty

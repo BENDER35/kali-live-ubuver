@@ -190,8 +190,8 @@ install_kali_keyring() {
   [ -n "${_url}" ] || fail "Cannot find ${_pkg} in the Kali package index"
 
   wget --quiet --output-document="${_tmp}/${_pkg}.deb" "${KALI_MIRROR}/${_url}"
-  echo "${_sha}  ${_tmp}/${_pkg}.deb" | sha512sum -c - >/dev/null 2>&1 \
-    || echo "${_sha}  ${_tmp}/${_pkg}.deb" | sha256sum -c - >/dev/null \
+  ## The Kali package index only publishes SHA256 checksums
+  echo "${_sha}  ${_tmp}/${_pkg}.deb" | sha256sum -c - >/dev/null \
     || fail "Checksum mismatch for ${_pkg}"
   vrun dpkg --install "${_tmp}/${_pkg}.deb"
 }

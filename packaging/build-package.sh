@@ -87,7 +87,8 @@ copy_tree() {
   mkdir -pv "${_dst}"
 
   local _item=
-  for _item in build.sh build-in-container.sh install-deps.sh auto kali-config docs Dockerfile README.md README.es.md LICENSE; do
+  for _item in build.sh build-in-container.sh install-deps.sh auto kali-config docs packaging \
+               Dockerfile README.md README.es.md LICENSE .gitignore .gitlab-ci.yml .yamllint; do
     [ -e "${_src}/${_item}" ] || continue
     cp -rT "${_src}/${_item}" "${_dst}/${_item}"
   done
@@ -141,6 +142,7 @@ need zip
 [ -n "${VERSION}" ] || fail "Cannot determine the version"
 
 OUT_DIR="${OUT_DIR%/}"
+OUT_DIR="$( realpath -m -- "${OUT_DIR}" )"
 mkdir -pv "${OUT_DIR}"
 
 info "Building ${PACKAGE_NAME} ${VERSION}"

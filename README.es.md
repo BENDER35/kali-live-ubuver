@@ -1,6 +1,10 @@
-# Kali-Live Build-Script
+<p align="center">
+  <img src="./docs/assets/kali-logo.svg" alt="Kali Linux" width="420">
+</p>
 
-_Constructor de imágenes ISO live de Kali Linux, mediante `live-build`._
+<h1 align="center">Kali-Live Build-Script</h1>
+
+<p align="center"><em>Constructor de imágenes ISO live de Kali Linux, mediante <code>live-build</code>.</em></p>
 
 Estos son los mismos [build-scripts](https://gitlab.com/kalilinux/build-scripts) que usa el [equipo de Kali](https://www.kali.org/) para generar las imágenes base oficiales de Kali Linux, disponibles en [kali.org/get-kali/](https://www.kali.org/get-kali/), **adaptados para que también funcionen en hosts Ubuntu y basados en Debian**.
 
@@ -26,11 +30,11 @@ El script de compilación se puede ejecutar en:
 | **Debian** (bookworm, trixie) | ✅ Soportado | Usa el fork `live-build` de Kali _(o el de la distribución, con `--distro-live-build`)_ |
 | **Ubuntu** (22.04 LTS y posteriores) | ✅ Soportado | Usa el fork `live-build` de Kali _(o el de la distribución, con `--distro-live-build`)_ |
 | **Derivadas de Debian/Ubuntu** (Parrot, Devuan, ...) | ⚠️ Mejor esfuerzo | Detectadas mediante `ID_LIKE` |
-| Otras distribuciones Linux | ❌ No soportado | `live-build` y `debootstrap` son centricos en Debian |
+| Otras distribuciones Linux | ❌ No soportado | `live-build` y `debootstrap` están centrados en Debian |
 
 _En todos esos hosts se construyen imágenes de Kali. La distribución anfitriona solo aporta las herramientas._
 
-Existen dos generaciones de `live-build` en circulation, y usan nombres de opciones distintos. Este repositorio detecta, en tiempo de ejecución, qué soporta el `live-build` instalado, y se adapta en consecuencia:
+Existen tres generaciones de `live-build` en circulación, y usan nombres de opciones distintos. Este repositorio detecta, en tiempo de ejecución, qué soporta el `live-build` instalado, y se adapta en consecuencia:
 
 | `live-build` | Versión | Usado por |
 |--------------|---------|-----------|
@@ -79,7 +83,7 @@ Hará lo siguiente:
 
 > **NOTA**
 > El repositorio de Kali se añade con una prioridad de pin de `100`, para que sus paquetes nunca sustituyan a los de tu distribución. `live-build` es la única excepción: tiene prioridad `1001`, porque el fork de Kali es la implementación de referencia para este repositorio.
-> El pin se escribe _antes_ de instalar ningún paquete; de lo contrario, APT elegiría la versión de Kali de las dependencias de compilación (p. ej. `grub-efi-amd64-bin`), que entra en conflicto con las de la distribución.
+> El pin se escribe _antes_ de instalar ningún paquete; de lo contrario, APT elegiría la versión de Kali de las dependencias de compilación (p. ej. `grub-efi-amd64-bin`), que entran en conflicto con las de la distribución.
 
 Opciones disponibles:
 
@@ -191,6 +195,12 @@ Si prefieres compilar desde dentro de un contenedor, necesitas instalar y config
 
 - `docker` requiere que el usuario pertenezca al grupo de Docker, o usar la cuenta root (p. ej. `$ sudo ./build-in-container.sh`).
 - `podman` ha sido probado en modo rootful (p. ej. `$ sudo ./build-in-container.sh`). Si se ejecuta sin root, `build-in-container.sh` intentará elevarse con `sudo`, ver [Limitaciones Conocidas](#limitaciones-conocidas). <!-- lb mounts a fresh sysfs (${PWD}/chroot/sys), which clashes with --network host -->
+
+**Docker rootless** necesita un contenedor privilegiado para montar el `sysfs` del chroot. `build-in-container.sh` lo detecta y añade `--privileged` automáticamente _(el contenedor sigue confinado por el espacio de nombres de usuario de rootless)_. También puedes pedirlo explícitamente:
+
+```console
+$ ./build-in-container.sh --privileged [...]
+```
 
 - - -
 
@@ -429,6 +439,33 @@ $ ./packaging/build-package.sh --version 1.0.0
 $ ./packaging/build-package.sh --output-dir /tmp/packages
 ```
 
+### Descargar un paquete publicado
+
+Cada release se publica en la página de Releases de GitLab:
+
+- <https://gitlab.com/essential_repos/kali-live-ubuver/-/releases>
+
+Cada release incluye tres archivos:
+
+| Archivo | Qué es |
+|---------|--------|
+| `kali-live-ubuver_<version>.zip` | El archivo fuente completo _(scripts, `auto/`, `kali-config/`, `docs/`, `packaging/`)_ |
+| `kali-live-ubuver_<version>_all.deb` | El paquete Debian, con los envoltorios `kali-live-build` y `kali-live-install-deps` |
+| `kali-live-ubuver_<version>_sha256sum.txt` | Las sumas de comprobación SHA256 de ambos archivos |
+
+Los archivos se adjuntan con enlaces públicos de descarga, así que se pueden bajar sin cuenta de GitLab:
+
+```console
+$ VERSION=2026.4
+$ BASE=https://gitlab.com/essential_repos/kali-live-ubuver/-/releases/permalink/latest/downloads
+$ wget "${BASE}/kali-live-ubuver_${VERSION}.zip"
+$ wget "${BASE}/kali-live-ubuver_${VERSION}_all.deb"
+$ wget "${BASE}/kali-live-ubuver_${VERSION}_sha256sum.txt"
+$ sha256sum -c kali-live-ubuver_${VERSION}_sha256sum.txt
+```
+
+_Sustituye `VERSION` por la release que quieras. La URL `permalink/latest` siempre apunta a la release más reciente._
+
 ## Resumen de CI
 
 El pipeline [`./.gitlab-ci.yml`](./.gitlab-ci.yml):
@@ -440,7 +477,7 @@ El pipeline [`./.gitlab-ci.yml`](./.gitlab-ci.yml):
 
 Hay algunas limitaciones conocidas al usar este build-script:
 
-- [Docker rootless](https://docs.docker.com/engine/security/rootless/) no puede compilar la etapa del Debian-Installer: desempaquetar su initramfs requiere crear nodos de dispositivo (p. ej. `/dev/console`), y el kernel lo prohíbe dentro de un espacio de nombres de usuario. Usa un contenedor rootful, o compila en el host
+- [Docker rootless](https://docs.docker.com/engine/security/rootless/) no puede crear nodos de dispositivo (p. ej. `/dev/console`), y el kernel lo prohíbe dentro de un espacio de nombres de usuario. `build-in-container.sh` ejecuta esos contenedores con `--privileged` para que `live-build` pueda montar el `sysfs` del chroot, pero la etapa del Debian-Installer sigue sin poder ejecutarse. Usa un contenedor rootful o compila en el host para imágenes completas; la generación 2025+ de `live-build` desactiva esa etapa, así que las compilaciones solo-imagen sí pueden funcionar
 - `podman` rootless requiere `sudo`, ver [Compilar Desde Dentro De Un Contenedor](#compilar-desde-dentro-de-un-contenedor)
 - La generación 2025+ de `live-build` no soporta el tema GRUB de Kali, ni una distribución distinta para el chroot y la imagen distribuida _(ver [Sistemas Anfitriones Soportados](#sistemas-anfitriones-soportados))_
 - La generación 2025+ de `live-build` construye el initramfs con `initramfs-tools`, en lugar del habitual `dracut` de Kali, porque insiste en instalar el paquete `live-boot` _(que entra en conflicto con `dracut`)_
