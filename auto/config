@@ -54,6 +54,56 @@ while [ $# -gt 0 ]; do
 done
 eval set -- "$temp"
 
+## On hosts (e.g. Ubuntu 26.04) where the legacy "rsvg" binary was replaced by
+##   "rsvg-convert", provide a thin wrapper so that live-build's syslinux stage
+##   (which calls "rsvg --format png ...") keeps working.
+if ! command -v rsvg >/dev/null 2>&1 && command -v rsvg-convert >/dev/null 2>&1; then
+  cat > /usr/local/bin/rsvg <<'RSVG_WRAPPER'
+#!/bin/sh
+format=png
+height=
+width=
+input=
+output=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --format) format="$2"; shift 2 ;;
+    --height) height="$2"; shift 2 ;;
+    --width)  width="$2";  shift 2 ;;
+    *)
+      if [ -z "$input" ]; then input="$1"; else output="$1"; fi
+      shift
+      ;;
+  esac
+done
+args="--format $format"
+[ -n "$height" ] && args="$args --height $height"
+[ -n "$width" ]  && args="$args --width $width"
+exec rsvg-convert $args -o "$output" "$input"
+RSVG_WRAPPER
+  chmod +x /usr/local/bin/rsvg
+fi
+
+## The modern live-build's syslinux stage assumes a "bootlogo" file exists
+##   (gfxboot). On Debian-mode builds it does not, so guard that block.
+_lb_syslinux="/usr/lib/live/build/lb_binary_syslinux"
+if [ -f "${_lb_syslinux}" ] && ! grep -q 'if \[ -f "${_TARGET}/bootlogo" \]' "${_lb_syslinux}"; then
+  python3 - "${_lb_syslinux}" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = 'tmpdir="$(mktemp -d)"\n(cd "$tmpdir" && cpio -i) < ${_TARGET}/bootlogo\n'
+new = 'if [ -f "${_TARGET}/bootlogo" ]; then\ntmpdir="$(mktemp -d)"\n(cd "$tmpdir" && cpio -i) < ${_TARGET}/bootlogo\n'
+assert old in s, "anchor not found"
+s = s.replace(old, new, 1)
+old2 = '(cd "$tmpdir" && ls -1 | cpio --quiet -o) > ${_TARGET}/bootlogo\n'
+new2 = '(cd "$tmpdir" && ls -1 | cpio --quiet -o) > ${_TARGET}/bootlogo\nfi\n'
+assert old2 in s, "anchor2 not found"
+s = s.replace(old2, new2, 1)
+open(p, "w").write(s)
+PY
+fi
+
 ## Live-build capability detection
 ##   Kali's fork of live-build (and the 2020-2024 upstream generation) and the
 ##   2025+ upstream generation use different option names for the very same
@@ -114,7 +164,16 @@ fi
 # Define options that vary across architectures
 case "$arch" in
   amd64)
-  lb_opts+=(--debian-installer live)
+  ## The 2025+ generation of live-build cannot build the Debian-Installer
+  ##   stage for Kali: its "lb_binary_debian-installer" hard-codes the
+  ##   obsolete package names "grub" and "linux-image-2.6-amd64", which do
+  ##   not exist in Kali. Disable the installer stage there; the live
+  ##   system itself is unaffected.
+  if lb_is_modern; then
+    lb_opts+=(--debian-installer false)
+  else
+    lb_opts+=(--debian-installer live)
+  fi
   ;;
   arm64)
   if lb_has_option --bootloaders; then
@@ -180,6 +239,11 @@ fi
 if lb_is_modern; then
   mkdir -p config/package-lists
   echo "initramfs-tools" > config/package-lists/zzz-initramfs.list.chroot
+  ## isolinux/syslinux are installed during the binary stage by live-build, but
+  ##   the "live-build" syslinux theme needs them (and the symlinks created by
+  ##   the chroot hook below) to be present earlier, so pull them into the
+  ##   chroot explicitly.
+  printf 'isolinux\nlibrsvg2-bin\nsyslinux-common\nsyslinux-utils\n' > config/package-lists/zzz-syslinux.list.chroot
 fi
 
 # Common options, supported by every flavour of live-build
@@ -200,7 +264,6 @@ lb_opts+=(
   --iso-publisher "Kali"
   --iso-volume "Kali Live"
   --linux-packages linux-image
-  --memtest memtest86+
   --bootappend-live "boot=live components quiet splash noeject"
   --bootappend-install "net.ifnames=0"
   --security false
@@ -209,6 +272,15 @@ lb_opts+=(
   ## which would change the whole layout of the image
   --mode debian
 )
+
+## memtest86+ ships under different file names on Ubuntu ("mt86+x64") and on
+##   Debian/Kali ("memtest86+x64.bin"); the 2025+ live-build hard-codes the
+##   latter, so disable memtest on that generation.
+if lb_is_modern; then
+  lb_opts+=(--memtest none)
+else
+  lb_opts+=(--memtest memtest86+)
+fi
 
 # Keyring used by debootstrap, to verify the Kali repositories
 if lb_has_option --debootstrap-options; then

@@ -354,7 +354,16 @@ create_image() {
   ## Done
   #
   debug "Moving files"
-  vrun mv -fv ./live-image-*."${OUT_EXT}" "${OUT_DIR}/${OUT_FILENAME}"
+  ## Modern (2025+) live-build names the image "binary.hybrid.iso", whereas the
+  ##   legacy/Kali fork names it "live-image-<arch>.hybrid.iso". Accept both.
+  _image_file=""
+  for _candidate in ./live-image-*."${OUT_EXT}" ./binary.hybrid."${OUT_EXT}" ./binary."${OUT_EXT}"; do
+    [ -e "${_candidate}" ] || continue
+    _image_file="${_candidate}"
+    break
+  done
+  [ -n "${_image_file}" ] || fail "No built image found (expected live-image-*.${OUT_EXT} or binary.hybrid.${OUT_EXT})"
+  vrun mv -fv "${_image_file}" "${OUT_DIR}/${OUT_FILENAME}"
 }
 
 ## detect_os - detect the host operating system
@@ -543,6 +552,9 @@ cleanup_fs() {
     return 0
   fi
 
+  ## Unmount any leftover chroot mounts before purging (otherwise rm -rf
+  ##   leaves a builder-owned directory behind that debootstrap later reuses)
+  cleanup_chroot "${SCRATCHPAD_DIR}"
   vrun lb clean --purge   # Alt: $ ./auto/clean
 
   ## See: ./.gitignore

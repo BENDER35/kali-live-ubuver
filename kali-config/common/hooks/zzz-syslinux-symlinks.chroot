@@ -1,0 +1,46 @@
+#!/bin/sh
+
+# The "live-build" syslinux theme ships isolinux.bin and vesamenu.c32 as
+# symlinks to /usr/lib/syslinux/... which is the layout used by older
+# Debian/Kali syslinux packages. Modern Kali (and Ubuntu's syslinux) install
+# those files under /usr/lib/ISOLINUX/ and /usr/lib/syslinux/modules/bios/
+# respectively, so recreate the expected symlinks when they are missing.
+# This keeps the bootloader stage of live-build working on every host.
+if [ -e /usr/lib/ISOLINUX/isolinux.bin ] && [ ! -e /usr/lib/syslinux/isolinux.bin ]; then
+    mkdir -p /usr/lib/syslinux
+    ln -s /usr/lib/ISOLINUX/isolinux.bin /usr/lib/syslinux/isolinux.bin
+fi
+
+if [ -e /usr/lib/syslinux/modules/bios/vesamenu.c32 ] && [ ! -e /usr/lib/syslinux/vesamenu.c32 ]; then
+    mkdir -p /usr/lib/syslinux
+    ln -s /usr/lib/syslinux/modules/bios/vesamenu.c32 /usr/lib/syslinux/vesamenu.c32
+fi
+
+# Modern Kali/Ubuntu ship "rsvg-convert" instead of the legacy "rsvg" binary
+# that live-build's syslinux stage expects; provide a thin wrapper.
+if [ ! -x /usr/bin/rsvg ] && [ -x /usr/bin/rsvg-convert ]; then
+    cat > /usr/bin/rsvg <<'RSVG_WRAPPER'
+#!/bin/sh
+format=png
+height=
+width=
+input=
+output=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --format) format="$2"; shift 2 ;;
+    --height) height="$2"; shift 2 ;;
+    --width)  width="$2";  shift 2 ;;
+    *)
+      if [ -z "$input" ]; then input="$1"; else output="$1"; fi
+      shift
+      ;;
+  esac
+done
+args="--format $format"
+[ -n "$height" ] && args="$args --height $height"
+[ -n "$width" ]  && args="$args --width $width"
+exec rsvg-convert $args -o "$output" "$input"
+RSVG_WRAPPER
+    chmod +x /usr/bin/rsvg
+fi

@@ -55,11 +55,13 @@ e2fsprogs \
 grub-common \
 grub-pc-bin \
 isolinux \
+librsvg2-bin \
 memtest86+ \
 mtools \
 squashfs-tools \
 syslinux \
 syslinux-common \
+syslinux-utils \
 wget \
 xz-utils \
 zsync"
