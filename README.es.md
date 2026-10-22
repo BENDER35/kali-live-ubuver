@@ -457,7 +457,7 @@ Los archivos se adjuntan con enlaces públicos de descarga, así que se pueden b
 Como GitLab guarda cada archivo en su propia ruta, la forma más fiable de descargarlos es a través de la entrada de la release en la API (sustituye `2026.4` por la etiqueta que quieras):
 
 ```console
-$ TAG=2026.4.1
+$ TAG=2026.4.2
 $ curl -s "https://gitlab.com/api/v4/projects/essential_repos%2Fkali-live-ubuver/releases/${TAG}" \
     | python3 -c 'import sys, json; [print(l["url"]) for l in json.load(sys.stdin)["assets"]["links"]]' \
     | xargs -n1 wget -q

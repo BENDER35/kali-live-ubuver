@@ -457,7 +457,7 @@ The assets are attached with public download links, so they can be fetched witho
 Because GitLab stores each asset under its own path, the most reliable way to download them is through the release's API entry (replace `2026.4` with the tag you want):
 
 ```console
-$ TAG=2026.4.1
+$ TAG=2026.4.2
 $ curl -s "https://gitlab.com/api/v4/projects/essential_repos%2Fkali-live-ubuver/releases/${TAG}" \
     | python3 -c 'import sys, json; [print(l["url"]) for l in json.load(sys.stdin)["assets"]["links"]]' \
     | xargs -n1 wget -q
