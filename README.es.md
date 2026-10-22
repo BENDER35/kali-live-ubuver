@@ -453,18 +453,20 @@ Cada release incluye tres archivos:
 | `kali-live-ubuver_<version>_all.deb` | El paquete Debian, con los envoltorios `kali-live-build` y `kali-live-install-deps` |
 | `kali-live-ubuver_<version>_sha256sum.txt` | Las sumas de comprobación SHA256 de ambos archivos |
 
-Los archivos se adjuntan con enlaces públicos de descarga, así que se pueden bajar sin cuenta de GitLab:
+Los archivos se adjuntan con enlaces públicos de descarga, así que se pueden bajar sin cuenta de GitLab.
+Como GitLab guarda cada archivo en su propia ruta, la forma más fiable de descargarlos es a través de la entrada de la release en la API (sustituye `2026.4` por la etiqueta que quieras):
 
 ```console
-$ VERSION=2026.4
-$ BASE=https://gitlab.com/essential_repos/kali-live-ubuver/-/releases/permalink/latest/downloads
-$ wget "${BASE}/kali-live-ubuver_${VERSION}.zip"
-$ wget "${BASE}/kali-live-ubuver_${VERSION}_all.deb"
-$ wget "${BASE}/kali-live-ubuver_${VERSION}_sha256sum.txt"
-$ sha256sum -c kali-live-ubuver_${VERSION}_sha256sum.txt
+$ TAG=2026.4
+$ curl -s "https://gitlab.com/api/v4/projects/essential_repos%2Fkali-live-ubuver/releases/${TAG}" \
+    | python3 -c 'import sys, json; [print(l["url"]) for l in json.load(sys.stdin)["assets"]["links"]]' \
+    | xargs -n1 wget -q
+$ sha256sum -c kali-live-ubuver_${TAG}_sha256sum.txt
 ```
 
-_Sustituye `VERSION` por la release que quieras. La URL `permalink/latest` siempre apunta a la release más reciente._
+La propia página de la release lista los mismos enlaces, si prefieres hacer clic:
+
+- <https://gitlab.com/essential_repos/kali-live-ubuver/-/releases>
 
 ## Resumen de CI
 

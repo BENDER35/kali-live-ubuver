@@ -453,18 +453,20 @@ Each release ships three assets:
 | `kali-live-ubuver_<version>_all.deb` | The Debian package, with the `kali-live-build` and `kali-live-install-deps` wrappers |
 | `kali-live-ubuver_<version>_sha256sum.txt` | The SHA256 checksums of both files |
 
-The assets are attached with public download links, so they can be fetched without a GitLab account:
+The assets are attached with public download links, so they can be fetched without a GitLab account.
+Because GitLab stores each asset under its own path, the most reliable way to download them is through the release's API entry (replace `2026.4` with the tag you want):
 
 ```console
-$ VERSION=2026.4
-$ BASE=https://gitlab.com/essential_repos/kali-live-ubuver/-/releases/permalink/latest/downloads
-$ wget "${BASE}/kali-live-ubuver_${VERSION}.zip"
-$ wget "${BASE}/kali-live-ubuver_${VERSION}_all.deb"
-$ wget "${BASE}/kali-live-ubuver_${VERSION}_sha256sum.txt"
-$ sha256sum -c kali-live-ubuver_${VERSION}_sha256sum.txt
+$ TAG=2026.4
+$ curl -s "https://gitlab.com/api/v4/projects/essential_repos%2Fkali-live-ubuver/releases/${TAG}" \
+    | python3 -c 'import sys, json; [print(l["url"]) for l in json.load(sys.stdin)["assets"]["links"]]' \
+    | xargs -n1 wget -q
+$ sha256sum -c kali-live-ubuver_${TAG}_sha256sum.txt
 ```
 
-_Replace `VERSION` with the release you want. The `permalink/latest` URL always points at the newest release._
+The release page itself lists the same links, if you prefer to click through:
+
+- <https://gitlab.com/essential_repos/kali-live-ubuver/-/releases>
 
 ## CI Overview
 
