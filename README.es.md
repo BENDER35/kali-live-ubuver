@@ -457,7 +457,7 @@ Los archivos se adjuntan con enlaces públicos de descarga, así que se pueden b
 Como GitLab guarda cada archivo en su propia ruta, la forma más fiable de descargarlos es a través de la entrada de la release en la API (sustituye `2026.4` por la etiqueta que quieras):
 
 ```console
-$ TAG=2026.4
+$ TAG=2026.4.1
 $ curl -s "https://gitlab.com/api/v4/projects/essential_repos%2Fkali-live-ubuver/releases/${TAG}" \
     | python3 -c 'import sys, json; [print(l["url"]) for l in json.load(sys.stdin)["assets"]["links"]]' \
     | xargs -n1 wget -q
@@ -483,5 +483,6 @@ Hay algunas limitaciones conocidas al usar este build-script:
 - `podman` rootless requiere `sudo`, ver [Compilar Desde Dentro De Un Contenedor](#compilar-desde-dentro-de-un-contenedor)
 - La generación 2025+ de `live-build` no soporta el tema GRUB de Kali, ni una distribución distinta para el chroot y la imagen distribuida _(ver [Sistemas Anfitriones Soportados](#sistemas-anfitriones-soportados))_
 - La generación 2025+ de `live-build` construye el initramfs con `initramfs-tools`, en lugar del habitual `dracut` de Kali, porque insiste en instalar el paquete `live-boot` _(que entra en conflicto con `dracut`)_
+- Algunas variantes (en especial las completas `default`/`lxde`/`xfce`) se comprimen en un `live/filesystem.squashfs` mayor de 4 GiB. `genisoimage` no puede representar esos archivos en una imagen ISO-9660 estándar, así que el script activa `-allow-limited-size` automáticamente. La ISO resultante sigue arrancando, pero no cumple estrictamente con ISO-9660 y algunas herramientas antiguas pueden rechazarla
 
 _Si encuentras algo, [dínoslo](https://gitlab.com/essential_repos/kali-live-ubuver/-/work_items)!_

@@ -312,6 +312,12 @@ elif lb_has_option --bootappend-failsafe; then
   lb_opts+=(--bootappend-failsafe "boot=live components noeject memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal")
 fi
 
+## genisoimage(1) cannot represent files >= 4 GiB in a standard ISO-9660
+##   image by default. Kali's default/live variants ship a squashfs that
+##   easily exceeds that limit, so allow limited-size (non-standard) files.
+: "${GENISOIMAGE_OPTIONS_EXTRA:=-allow-limited-size}"
+export GENISOIMAGE_OPTIONS_EXTRA
+
 lb config noauto \
   "${lb_opts[@]}" \
   "$@"

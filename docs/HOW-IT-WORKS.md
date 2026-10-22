@@ -446,6 +446,13 @@ The squashfs is mounted as an overlay on the live session: the system is
 read-only, and every change is written to a temporary overlay (in RAM, or on
 the USB stick when `persistence` is used).
 
+> **Note**
+> Some variants compress to a `live/filesystem.squashfs` larger than 4 GiB.
+> `genisoimage` cannot represent such a file in a standard ISO-9660 image, so
+> `build.sh` and `./auto/config` export `GENISOIMAGE_OPTIONS_EXTRA` with
+> `-allow-limited-size`. The build succeeds and the ISO still boots, but it is
+> not strictly ISO-9660 compliant.
+
 ---
 
 ## Troubleshooting

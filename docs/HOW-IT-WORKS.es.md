@@ -452,6 +452,13 @@ El squashfs se monta como una capa superpuesta en la sesión live: el sistema
 es de solo lectura, y cada cambio se escribe en una capa temporal (en RAM, o
 en el pendrive cuando se usa `persistence`).
 
+> **Nota**
+> Algunas variantes se comprimen en un `live/filesystem.squashfs` mayor de
+> 4 GiB. `genisoimage` no puede representar ese archivo en una imagen ISO-9660
+> estándar, así que `build.sh` y `./auto/config` exportan
+> `GENISOIMAGE_OPTIONS_EXTRA` con `-allow-limited-size`. La compilación termina
+> bien y la ISO sigue arrancando, pero no cumple estrictamente con ISO-9660.
+
 ---
 
 ## Solución de problemas

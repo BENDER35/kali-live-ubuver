@@ -329,6 +329,11 @@ create_image() {
   ## Config
   #
   debug "Stage [2/4] - Config"
+  ## genisoimage(1) cannot represent files >= 4 GiB in a standard ISO-9660
+  ##   image by default. Kali's default/live variants ship a squashfs that
+  ##   easily exceeds that limit, so allow limited-size (non-standard) files.
+  : "${GENISOIMAGE_OPTIONS_EXTRA:=-allow-limited-size}"
+  export GENISOIMAGE_OPTIONS_EXTRA
   vrun lb config -a "${ARCH}" "${ARGS[@]}"   # Alt: $ ./auto/config
 
   #
