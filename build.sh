@@ -66,6 +66,8 @@ if [ "${_OUT_DIR_EXPLICIT:-0}" = "0" ] && [[ "${SCRIPT_DIR}" == /usr/share/* ]];
 fi
 OUT_FILENAME=
 PACKAGES="${PACKAGES:-$DEFAULT_PACKAGES}"
+SNAP_SUPPORT="${SNAP_SUPPORT:-false}"
+FLATPAK_SUPPORT="${FLATPAK_SUPPORT:-false}"
 PLATFORM="image"
 PROJECT="Live"
 PROMPT="#"
@@ -126,6 +128,8 @@ Build options:
 ${PROJECT} options:
   -H, --hostname HOSTNAME      Set system host name (default: $( b "${DEFAULT_KALI_HOSTNAME}" ))
   -P, --packages PKGS          Install extra packages (comma/space separated list)
+  -s, --snap                   Install snapd support (Snap Store)
+  -f, --flatpak                Install Flatpak support
 
 Host options:
       --check                  Only check the host setup, do not build anything
@@ -630,7 +634,7 @@ while [ "${#}" -gt 0 ]; do
   ## "Fix" any user-input
   case "${1}" in
     ## Boolean flags, behave as if the user just toggled them
-    --help=*|--keep=*)
+    --help=*|--keep=*|--snap=*|--flatpak=*)
         set -- "${1%%=*}" "${@:2}" ;;
     ## Pre-normalize, drop "=".
     ##   E.g.: "--foo=bar" -> "--foo bar"
@@ -647,6 +651,8 @@ while [ "${#}" -gt 0 ]; do
     -m|--mirror)           require_arg "${1}" "${2:-}"; BUILD_MIRROR="${2}";         shift 2 ;;
     -o|--output)           require_arg "${1}" "${2:-}"; OUT_DIR="${2}";              shift 2 ;;
     -P|--packages)         require_arg "${1}" "${2:-}"; PACKAGES="${PACKAGES} ${2}"; shift 2 ;;
+    -s|--snap)             SNAP_SUPPORT=true;                                         shift ;;
+    -f|--flatpak)          FLATPAK_SUPPORT=true;                                      shift ;;
     -v|--variant)          require_arg "${1}" "${2:-}"; VARIANT="${2}";              shift 2 ;;
     -x|--version)          require_arg "${1}" "${2:-}"; VERSION="${2}";              shift 2 ;;
     --check)               CHECK_ONLY="true";                                        shift ;;
@@ -683,6 +689,14 @@ OUT_DIR="${OUT_DIR%/}"
 
 ## Normalize BUILD_MIRROR
 BUILD_MIRROR="${BUILD_MIRROR%/}/"
+
+## Optional Snap/Flatpak support
+if [ "${SNAP_SUPPORT}" = "true" ]; then
+  PACKAGES="${PACKAGES} snapd"
+fi
+if [ "${FLATPAK_SUPPORT}" = "true" ]; then
+  PACKAGES="${PACKAGES} flatpak"
+fi
 
 ## Normalize PACKAGES
 mapfile -t _pkgs < <( tr ', ' '\n' <<< "${PACKAGES}" | LC_ALL=C sort -u | awk 'NF' )

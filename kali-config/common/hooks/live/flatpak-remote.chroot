@@ -1,0 +1,9 @@
+#!/bin/sh
+
+# Preconfigure Flathub for Flatpak when it is installed in the image.
+# This makes the Snap/Flatpak store support usable out of the box without
+# requiring the end user to add the remote manually.
+if command -v flatpak >/dev/null 2>&1; then
+    flatpak remote-add --if-not-exists flathub \
+        https://flathub.org/repo/flathub.flatpakrepo || true
+fi
