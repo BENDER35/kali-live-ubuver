@@ -65,6 +65,7 @@ if [ "${_OUT_DIR_EXPLICIT:-0}" = "0" ] && [[ "${SCRIPT_DIR}" == /usr/share/* ]];
   OUT_DIR="${DEFAULT_OUT_DIR}"
 fi
 OUT_FILENAME=
+OUT_FILENAME_LOG=
 PACKAGES="${PACKAGES:-$DEFAULT_PACKAGES}"
 SNAP_SUPPORT="${SNAP_SUPPORT:-false}"
 FLATPAK_SUPPORT="${FLATPAK_SUPPORT:-false}"
@@ -219,6 +220,34 @@ default_version() {
   #[ -n "${CI_COMMIT_SHORT_SHA:-}" ] \
   #  && _version="${_version}_${CI_COMMIT_SHORT_SHA}"
   echo "${_version//-/_}";   # Alt: echo "${_version//-/_}_$( date -u +%Y_%m_%d )"
+}
+
+## live_version - return the Kali version that boots inside the built chroot
+##   This is the VERSION_ID from the image's own /etc/os-release (e.g. 2026.3),
+##   not the branch name used by default_version().
+live_version() {
+  local _file="${SCRATCHPAD_DIR}/etc/os-release"
+  local _version=""
+
+  [ -r "${_file}" ] || return 0
+
+  _version=$( sed -n 's/^VERSION_ID=//p' "${_file}" | head -n 1 )
+  _version="${_version//\"/}"
+  _version="${_version//[[:space:]\/]/_}"
+
+  echo "${_version}"
+}
+
+## out_filename [live_version] - build the final output filename
+out_filename() {
+  local _live_version="${1:-}"
+  local _name="kali-linux-${VERSION}-${PROJECT,,}-${VARIANT,,}-${ARCH,,}"
+
+  [ -n "${_live_version}" ] && _name="${_name}-${_live_version}"
+  _name="${_name}.${OUT_EXT,,}"
+  _name="${_name/-default-/-}"
+
+  echo "${_name}"
 }
 
 ## is_cross_build - return 0 if HOST_ARCH and ARCH require cross-architecture builds, else 1
@@ -386,6 +415,18 @@ create_image() {
     break
   done
   [ -n "${_image_file}" ] || fail "No built image found (expected live-image-*.${OUT_EXT} or binary.hybrid.${OUT_EXT})"
+
+  ## The version that will be reported by the live system itself, e.g. 2026.3
+  ##   from the image's /etc/os-release. Append it after the architecture.
+  local _live_version=""
+  _live_version="$( live_version )"
+  if [ -n "${_live_version}" ]; then
+    OUT_FILENAME="$( out_filename "${_live_version}" )"
+    point "Live Kali version: $( b "${_live_version}" )"
+  else
+    warn "Could not determine the live Kali version; output name will not include it"
+  fi
+
   vrun mv -fv "${_image_file}" "${OUT_DIR}/${OUT_FILENAME}"
 }
 
@@ -721,8 +762,8 @@ if [ "${ARCH}" = "armhf" ]; then
 else
   OUT_EXT=iso
 fi
-OUT_FILENAME="kali-linux-${VERSION}-${PROJECT,,}-${VARIANT,,}-${ARCH,,}.${OUT_EXT,,}"    # Allowing ${VERSION,,} to be uppercase for weekly image builds
-OUT_FILENAME="${OUT_FILENAME/-default-/-}"
+OUT_FILENAME="$( out_filename )"    # The live Kali version is appended after the build
+OUT_FILENAME_LOG="${OUT_FILENAME}"
 
 ## Validate options against the supported lists
 ## Method #1
@@ -804,7 +845,7 @@ echo "# Build:"
 point "Branch              : $( b "${BRANCH}" )"
 point "Build mirror        : $( b "${BUILD_MIRROR}" )"
 point "Keep temporary files: $( b "${KEEP}" )"
-point "Output              : $( b "${OUT_DIR}/${OUT_FILENAME}" )"
+point "Output              : $( b "${OUT_DIR}/${OUT_FILENAME}" ) (live Kali version appended after build)"
 point "Variant             : $( b "${VARIANT}" )"
 point "Version             : $( b "${VERSION}" )"
 
@@ -847,6 +888,12 @@ exec &> >( tee -a "${OUT_DIR}/${OUT_FILENAME}.log" )
 
 ## Do magic
 create_image
+
+## Keep the log file name in sync with the final image name
+if [ "${OUT_FILENAME_LOG:-}" != "${OUT_FILENAME}" ] \
+   && [ -f "${OUT_DIR}/${OUT_FILENAME_LOG}.log" ]; then
+  mv -f "${OUT_DIR}/${OUT_FILENAME_LOG}.log" "${OUT_DIR}/${OUT_FILENAME}.log"
+fi
 
 ## Compress
 ##   ...N/A - no --zip flag here, the image ships as-is

@@ -332,7 +332,7 @@ $ sudo ./build.sh
 ┃  * Branch              : kali-rolling
 ┃  * Build mirror        : http://http.kali.org/kali/
 ┃  * Keep temporary files: false
-┃  * Output              : /home/kali/kali-live/output/kali-linux-rolling-live-amd64.iso
+┃  * Output              : /home/kali/kali-live/output/kali-linux-rolling-live-amd64-<kali-version>.iso
 ┃  * Variant             : default
 ┃  * Version             : rolling
 ┃ # Live:
@@ -382,7 +382,7 @@ The resulting `.iso` is a hybrid image <!-- except armhf, thats img -->: it can 
 
 ```console
 $ lsblk
-$ sudo dd if=output/kali-linux-rolling-live-amd64.iso of=/dev/<usb-drive> bs=4M status=progress oflag=sync
+$ sudo dd if=output/kali-linux-rolling-live-amd64-<kali-version>.iso of=/dev/<usb-drive> bs=4M status=progress oflag=sync
 ```
 
 _NOTE: Make sure to use your actual USB device, such as `sdb` instead of `<usb-drive>`._
@@ -401,7 +401,7 @@ Being a hybrid ISO, it can also be run directly with QEMU:
 $ sudo apt-get install --no-install-recommends \
     qemu-system-x86
 $ qemu-system-x86_64 \
-    -cdrom output/kali-linux-rolling-live-amd64.iso \
+    -cdrom output/kali-linux-rolling-live-amd64-<kali-version>.iso \
     -enable-kvm \
     -cpu host \
     -m 4096 \

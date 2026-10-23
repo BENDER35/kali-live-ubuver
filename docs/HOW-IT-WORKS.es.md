@@ -54,7 +54,7 @@ de Debian, más el árbol de configuración `live-build` oficial de Kali.
    │
    ├── lb build               → debootstrap + chroot + squashfs + ISO
    │
-   └── mv live-image-*.iso output/kali-linux-<versión>-live-<variante>-<arch>.iso
+   └── mv live-image-*.iso output/kali-linux-<versión>-live-<variante>-<arch>-<versión-kali>.iso
 ```
 
 El propio `lb build` es una canalización de etapas (`lb bootstrap`, `lb chroot`,
@@ -303,13 +303,15 @@ para poder ejecutar los binarios de arquitectura ajena dentro del chroot.
 para las variantes solo-imagen). `build.sh` lo mueve a su nombre final:
 
 ```
-output/kali-linux-<versión>-live-<variante>-<arch>.iso
+output/kali-linux-<versión>-live-<variante>-<arch>-<versión-kali>.iso
 ```
 
 - `<versión>` por defecto es el nombre de la rama sin el prefijo `kali-`
   (`rolling`, `dev`, `last_snapshot`), y se puede cambiar con
   `-x`/`--version`.
 - `<variante>` es la variante, y `default` se omite del nombre.
+- `<versión-kali>` es la versión de Kali que reporta el propio sistema live
+  (`VERSION_ID` del `/etc/os-release` de la imagen, por ejemplo `2026.3`).
 - Para la arquitectura `armhf`, la salida es un `.img` en lugar de una `.iso`.
 
 Junto a ella se genera un fichero `.sha512sum`, y todo el log de compilación

@@ -53,7 +53,7 @@ tool, plus the official Kali `live-build` configuration tree.
    │
    ├── lb build               → debootstrap + chroot + squashfs + ISO
    │
-   └── mv live-image-*.iso output/kali-linux-<version>-live-<variant>-<arch>.iso
+   └── mv live-image-*.iso output/kali-linux-<version>-live-<variant>-<arch>-<kali-version>.iso
 ```
 
 `lb build` itself is a pipeline of stages (`lb bootstrap`, `lb chroot`,
@@ -301,12 +301,14 @@ foreign-architecture binaries can be executed.
 for the image-only variants). `build.sh` moves it to its final name:
 
 ```
-output/kali-linux-<version>-live-<variant>-<arch>.iso
+output/kali-linux-<version>-live-<variant>-<arch>-<kali-version>.iso
 ```
 
 - `<version>` defaults to the branch name without the `kali-` prefix
   (`rolling`, `dev`, `last_snapshot`), and can be set with `-x`/`--version`.
 - `<variant>` is the variant, `default` being dropped from the name.
+- `<kali-version>` is the Kali version reported by the live system itself
+  (`VERSION_ID` from the image's `/etc/os-release`, for example `2026.3`).
 - For the `armhf` architecture, the output is an `.img` instead of an `.iso`.
 
 A `.sha512sum` file is generated next to it, and the whole build log is saved
