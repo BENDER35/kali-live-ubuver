@@ -59,3 +59,9 @@ git ca-certificates
 - **dry-run**: simulación que no modifica nada.
 
 Para más contexto: These are the same build-scripts that the Kali team uses to generate the official Kali Linux base images, found on kali.org/get-kali/, adapted to also run on Ubuntu and Debian-based hosts..
+
+## Apéndice: Windows
+
+1. Instala WSL2 con `wsl --install` y trabaja desde la distro Ubuntu.
+2. Para sincronizar espejos desde PowerShell, define `GITLAB_TOKEN` o `GH_TOKEN` y ejecuta el `.ps1` correspondiente en `scripts/`.
+3. Comprueba el resultado con `git status` y con `git ls-remote` en ambas plataformas.
