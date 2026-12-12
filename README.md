@@ -515,3 +515,20 @@ export GH_TOKEN="tu-token-de-github"
 ```
 
 - Los scripts `.sh` originales también funcionan en Termux. Si alguna herramienta requiere escritorio, usa `proot-distro install ubuntu`.
+
+<!-- PLATAFORMAS:INICIO -->
+## Plataformas: Windows · Android (APK) · Termux y espejo GitHub <-> GitLab
+
+| Plataforma | Versión en este repo | Uso |
+|---|---|---|
+| Linux | Programa principal del repo (`build-in-container.sh`) | Ejecuta el programa como indica el README principal |
+| Windows | `windows/kali-live-ubuver.cmd` / `windows/kali-live-ubuver.ps1` | `powershell -ExecutionPolicy Bypass -File windows\kali-live-ubuver.ps1 --list` · `windows\kali-live-ubuver.cmd` |
+| Android (APK) | `android/kali-live-ubuver.apk` (WebView + puente a Termux) | Instala el APK y pulsa «Ejecutar en Termux» (requiere Termux de F-Droid) |
+| Termux | `termux/kali-live-ubuver.sh` | `bash termux/kali-live-ubuver.sh --install` · `bash termux/kali-live-ubuver.sh --list` · `bash termux/kali-live-ubuver.sh --run 1` |
+
+- **Espejo bidireccional automático:** GitHub: https://github.com/BENDER35/kali-live-ubuver · GitLab: https://gitlab.com/BENDER_5000/kali-live-ubuver
+- GitLab → GitHub: *push mirror* nativo de GitLab (Settings → Repository → Mirroring) + respaldo `mirror-pull-gitlab.yml`.
+- GitHub → GitLab: workflow `mirror-to-gitlab.yml` + `scripts/mirror.sh --to gitlab` (sin `--force`; si diverge, avisa).
+- Verificar sin escribir: `bash scripts/mirror.sh --to gitlab --verify` y `bash scripts/mirror.sh --to github --verify`.
+- Detalle completo y comandos de compilación: [`PLATAFORMAS.md`](PLATAFORMAS.md).
+<!-- PLATAFORMAS:FIN -->
