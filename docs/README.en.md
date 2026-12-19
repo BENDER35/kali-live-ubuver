@@ -1,5 +1,7 @@
 # kali-live-ubuver
 
+![Logo](logo.svg)
+
 Project **kali-live-ubuver**, available for Linux, Windows, Android (APK) and Termux.
 
 - Source: https://github.com/BENDER35/kali-live-ubuver
