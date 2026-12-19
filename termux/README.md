@@ -1,3 +1,8 @@
-# Termux — kali live ubuver
+# kali-live-ubuver en Termux
 
-Lanzador Termux/Linux: `bash termux/kali-live-ubuver.sh --install|--list|--run 1`. Detecta programas Python/Shell/Java del repo (ver PLATAFORMAS.md).
+Esta carpeta contiene la versión para **Termux (Android)**.
+
+
+
+Requiere Termux desde F-Droid/Google Play y, si el proyecto lo necesita,
+`pkg install git curl python nodejs-lts openjdk-17`.
